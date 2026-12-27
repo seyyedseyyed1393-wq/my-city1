@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="pillowfort:mobile-ready" content="any">
+  <title>MY CITY</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+  {"imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+  }}
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="MY CITY 3D World"></canvas>
+
+  <!-- Floating 3D-projected health bars & collection badges -->
+  <div id="world-overlay"></div>
+
+  <!-- Title Screen Overlay -->
+  <div id="title-screen" class="title-screen">
+    <div class="title-card">
+      <div class="title-badge">3D STRATEGY &amp; CITY BUILDER</div>
+      <h1 class="game-title">MY CITY</h1>
+      <p class="title-subtitle">Build your metropolis, grow your economy, train your army, and lead real-time 3D raids.</p>
+      <div id="title-account-chip" class="account-chip">Loading city data...</div>
+      <button id="btn-start" class="btn-primary btn-start" data-gate="loading" disabled>
+        LOADING WORLD...
+      </button>
+      <div class="title-controls-hint" id="title-controls-hint">
+        Drag to rotate • Right-drag to pan • Scroll to zoom • Click buildings to manage
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Gameplay HUD -->
+  <div id="hud-root" class="hud-root hidden">
+    <!-- Top Resource & Status Bar -->
+    <header class="hud-top">
+      <div class="hud-brand-row">
+        <button id="btn-profile-pill" class="profile-pill" title="Player Profile">
+          <span class="lvl-badge" id="hud-level">LV 1</span>
+          <span class="profile-meta">
+            <span class="profile-name" id="hud-username">Mayor</span>
+            <span class="profile-id" id="hud-player-id">MC-000000</span>
+          </span>
+        </button>
+
+        <div class="resource-strip" id="hud-resources">
+          <div class="res-pill res-coins" title="Coins">
+            <span class="res-ico">🪙</span>
+            <span class="res-val" id="res-coins">0</span>
+          </div>
+          <div class="res-pill res-mat" title="Building Materials">
+            <span class="res-ico">🧱</span>
+            <span class="res-val" id="res-materials">0</span>
+          </div>
+          <div class="res-pill res-food" title="Food">
+            <span class="res-ico">🌾</span>
+            <span class="res-val" id="res-food">0</span>
+          </div>
+          <div class="res-pill res-energy" title="Energy">
+            <span class="res-ico">⚡</span>
+            <span class="res-val" id="res-energy">0</span>
+          </div>
+          <div class="res-pill res-pop" title="Population">
+            <span class="res-ico">👥</span>
+            <span class="res-val" id="res-population">0</span>
+          </div>
+        </div>
+
+        <div class="hud-top-actions">
+          <button id="btn-collect-all" class="btn-icon-pill btn-collect" title="Collect All Ready Production">
+            ✨ <span class="btn-label-hide">Collect</span>
+          </button>
+          <button id="btn-notifications" class="btn-icon-only" title="Notifications">
+            🔔<span id="notif-dot" class="notif-dot hidden">0</span>
+          </button>
+          <button id="btn-mute" class="btn-icon-only" title="Toggle Audio">🔊</button>
+          <button id="btn-settings-top" class="btn-icon-only" title="Settings">⚙️</button>
+        </div>
+      </div>
+
+      <!-- Visiting / Placement Context Banner -->
+      <div id="context-banner" class="context-banner hidden"></div>
+    </header>
+
+    <!-- Battle HUD Overlay (Visible only during active battle) -->
+    <section id="battle-hud" class="battle-hud hidden">
+      <div class="battle-top-bar">
+        <div class="battle-side attacker">
+          <span class="battle-side-tag">ATTACKER</span>
+          <strong id="battle-attacker-name">You</strong>
+        </div>
+        <div class="battle-center-timer">
+          <div class="battle-timer-label">BATTLE TIME</div>
+          <div class="battle-timer-val" id="battle-timer">01:30</div>
+          <div class="battle-progress-wrap">
+            <div class="battle-progress-bar" id="battle-progress-bar" style="width: 0%"></div>
+          </div>
+          <div class="battle-progress-text" id="battle-progress-text">0% Destroyed • Objective: Enemy City Hall</div>
+        </div>
+        <div class="battle-side defender">
+          <span class="battle-side-tag">DEFENDER</span>
+          <strong id="battle-defender-name">Rival City</strong>
+        </div>
+      </div>
+
+      <div class="battle-bottom-bar">
+        <div class="battle-troop-cards" id="battle-troop-cards"></div>
+        <div class="battle-actions">
+          <button id="btn-deploy-wave" class="btn-primary">Deploy Squad</button>
+          <button id="btn-retreat" class="btn-danger">Retreat</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Minimap -->
+    <aside id="minimap-panel" class="minimap-panel">
+      <div class="minimap-header">
+        <span id="minimap-title">CITY MAP</span>
+        <button id="btn-minimap-toggle" class="minimap-toggle" title="Toggle Minimap">−</button>
+      </div>
+      <canvas id="minimap-canvas" width="168" height="168"></canvas>
+    </aside>
+
+    <!-- Selected Building Inspector -->
+    <aside id="building-inspector" class="building-inspector hidden"></aside>
+
+    <!-- Toast Notifications -->
+    <div id="toast-stack" class="toast-stack"></div>
+
+    <!-- Bottom Main Navigation -->
+    <nav id="hud-nav" class="hud-nav" aria-label="Main Navigation">
+      <button class="nav-btn active" data-nav="city"><span class="nav-ico">🏙️</span><span>City</span></button>
+      <button class="nav-btn" data-nav="build"><span class="nav-ico">🏗️</span><span>Build</span></button>
+      <button class="nav-btn" data-nav="army"><span class="nav-ico">⚔️</span><span>Army</span></button>
+      <button class="nav-btn" data-nav="missions"><span class="nav-ico">🎯</span><span>Missions</span></button>
+      <button class="nav-btn" data-nav="shop"><span class="nav-ico">🛒</span><span>Shop</span></button>
+      <button class="nav-btn" data-nav="players"><span class="nav-ico">🌍</span><span>Players</span></button>
+      <button class="nav-btn" data-nav="profile"><span class="nav-ico">👤</span><span>Profile</span></button>
+      <button class="nav-btn" data-nav="settings"><span class="nav-ico">⚙️</span><span>Settings</span></button>
+    </nav>
+
+    <!-- Modal Drawer Container -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2 id="modal-title" class="modal-title">Panel</h2>
+          <button id="modal-close" class="modal-close" aria-label="Close">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
